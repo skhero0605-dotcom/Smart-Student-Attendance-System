@@ -1,0 +1,369 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Student Attendance</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f2f6fc;
+  color: #20304a;
+}
+
+header {
+  background: linear-gradient(120deg, #142744, #2867b2);
+  color: white;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+header h1 {
+  margin: 0 0 7px;
+  font-size: 25px;
+}
+
+header p {
+  margin: 0;
+  color: #dceaff;
+}
+
+.container {
+  max-width: 1000px;
+  margin: 24px auto;
+  padding: 0 15px;
+}
+
+.card {
+  background: white;
+  border-radius: 12px;
+  padding: 18px;
+  margin-bottom: 18px;
+  box-shadow: 0 4px 16px #1b365014;
+}
+
+h2 {
+  margin-top: 0;
+  color: #1b477d;
+  font-size: 18px;
+}
+
+input, button {
+  padding: 11px;
+  border-radius: 7px;
+  border: 1px solid #ccd7e5;
+  font-size: 14px;
+}
+
+input {
+  margin: 4px 5px 4px 0;
+}
+
+button {
+  border: 0;
+  background: #2867b2;
+  color: white;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+button:hover { background: #174d8c; }
+button.absent { background: #c74652; }
+button.present { background: #16845b; }
+button.secondary { background: #60748d; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+}
+
+th, td {
+  padding: 11px 8px;
+  border-bottom: 1px solid #e2e9f2;
+  text-align: left;
+}
+
+th {
+  background: #edf4ff;
+  color: #1b477d;
+}
+
+.badge { font-weight: bold; }
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: 12px;
+}
+
+.stat {
+  background: #edf4ff;
+  border-radius: 9px;
+  padding: 13px;
+}
+
+.stat strong {
+  display: block;
+  font-size: 23px;
+  color: #2867b2;
+}
+
+.small {
+  color: #687991;
+  font-size: 12px;
+}
+
+@media(max-width:650px) {
+  .stats { grid-template-columns: 1fr; }
+  input { width: 100%; }
+  table { font-size: 12px; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>Smart Student Attendance</h1>
+  <p>Simple • Digital • Organised</p>
+</header>
+
+<main class="container">
+
+<section class="card">
+  <h2>Add Student</h2>
+  <input id="studentName" placeholder="Student name">
+  <input id="studentRoll" placeholder="Register number">
+  <button onclick="addStudent()">Add Student</button>
+</section>
+
+<section class="card">
+  <h2>Attendance Dashboard</h2>
+  <div class="stats">
+    <div class="stat">
+      <strong id="totalCount">0</strong>
+      <span>Total Students</span>
+    </div>
+    <div class="stat">
+      <strong id="presentCount">0</strong>
+      <span>Present Today</span>
+    </div>
+    <div class="stat">
+      <strong id="absentCount">0</strong>
+      <span>Absent Today</span>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Mark Attendance</h2>
+  <label for="attendanceDate">Select date: </label>
+  <input type="date" id="attendanceDate">
+  <button onclick="saveAttendance()">Save Attendance</button>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Register No.</th>
+        <th>Student Name</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody id="studentRows"></tbody>
+  </table>
+
+  <p class="small">
+    Choose Present or Absent for each student before saving.
+  </p>
+</section>
+
+<section class="card">
+  <h2>Attendance Summary</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Register No.</th>
+        <th>Name</th>
+        <th>Present Days</th>
+        <th>Recorded Days</th>
+        <th>Percentage</th>
+      </tr>
+    </thead>
+    <tbody id="summaryRows"></tbody>
+  </table>
+</section>
+
+</main>
+
+<script>
+let students = JSON.parse(
+  localStorage.getItem("students") || "[]"
+);
+
+let records = JSON.parse(
+  localStorage.getItem("attendance") || "{}"
+);
+
+let statusToday = {};
+
+const dateInput = document.getElementById("attendanceDate");
+
+dateInput.value = new Date().toISOString().slice(0, 10);
+dateInput.addEventListener("change", loadPage);
+
+function persist() {
+  localStorage.setItem("students", JSON.stringify(students));
+  localStorage.setItem("attendance", JSON.stringify(records));
+}
+
+function addStudent() {
+  const name = document.getElementById("studentName").value.trim();
+  const roll = document.getElementById("studentRoll").value.trim();
+
+  if (!name || !roll) {
+    alert("Please enter both student name and register number.");
+    return;
+  }
+
+  if (students.some(s => s.roll.toLowerCase() === roll.toLowerCase())) {
+    alert("This register number already exists.");
+    return;
+  }
+
+  students.push({ name, roll });
+  persist();
+
+  document.getElementById("studentName").value = "";
+  document.getElementById("studentRoll").value = "";
+
+  loadPage();
+}
+
+function setStatus(roll, status) {
+  statusToday[roll] = status;
+  renderStudents();
+  updateDashboard();
+}
+
+function renderStudents() {
+  const body = document.getElementById("studentRows");
+  body.innerHTML = "";
+
+  students.forEach(s => {
+    const status = statusToday[s.roll] || "";
+    const row = document.createElement("tr");
+
+    const c1 = document.createElement("td");
+    c1.textContent = s.roll;
+
+    const c2 = document.createElement("td");
+    c2.textContent = s.name;
+
+    const c3 = document.createElement("td");
+
+    const present = document.createElement("button");
+    present.textContent = "Present";
+    present.className = status === "Present" ? "present" : "secondary";
+    present.onclick = () => setStatus(s.roll, "Present");
+
+    const absent = document.createElement("button");
+    absent.textContent = "Absent";
+    absent.className = status === "Absent" ? "absent" : "secondary";
+    absent.style.marginLeft = "5px";
+    absent.onclick = () => setStatus(s.roll, "Absent");
+
+    c3.append(present, absent);
+    row.append(c1, c2, c3);
+    body.appendChild(row);
+  });
+}
+
+function saveAttendance() {
+  const date = dateInput.value;
+
+  if (!date) {
+    alert("Please select a date.");
+    return;
+  }
+
+  if (!students.length) {
+    alert("Add students first.");
+    return;
+  }
+
+  if (students.some(s => !statusToday[s.roll])) {
+    alert("Please mark every student as Present or Absent.");
+    return;
+  }
+
+  records[date] = { ...statusToday };
+  persist();
+
+  alert("Attendance saved successfully.");
+  loadPage();
+}
+
+function updateDashboard() {
+  const values = Object.values(statusToday);
+
+  document.getElementById("totalCount").textContent = students.length;
+
+  document.getElementById("presentCount").textContent =
+    values.filter(v => v === "Present").length;
+
+  document.getElementById("absentCount").textContent =
+    values.filter(v => v === "Absent").length;
+}
+
+function renderSummary() {
+  const body = document.getElementById("summaryRows");
+  body.innerHTML = "";
+
+  students.forEach(s => {
+    let present = 0, total = 0;
+
+    Object.values(records).forEach(day => {
+      if (day[s.roll]) {
+        total++;
+
+        if (day[s.roll] === "Present") {
+          present++;
+        }
+      }
+    });
+
+    const percent = total
+      ? ((present / total) * 100).toFixed(1) + "%"
+      : "0%";
+
+    const row = document.createElement("tr");
+
+    [s.roll, s.name, present, total, percent].forEach(value => {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.appendChild(cell);
+    });
+
+    body.appendChild(row);
+  });
+}
+
+function loadPage() {
+  statusToday = { ...(records[dateInput.value] || {}) };
+
+  renderStudents();
+  updateDashboard();
+  renderSummary();
+}
+
+loadPage();
+</script>
+
+</body>
+</html>
